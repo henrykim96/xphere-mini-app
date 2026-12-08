@@ -143,7 +143,7 @@ revoke execute on function public.run_mystery_box() from public, anon, authentic
 --    (아래 첫 줄이 켜 주지만, 권한 오류가 나면 대시보드에서 켜고 다시 실행)
 --  ★ 실행 기록: Supabase → Integrations → Cron → Jobs 에서 'weekly-mystery-box' 확인 가능
 -- ============================================================
-create extension if not exists pg_cron;
+create extension if not exists pg_cron with schema pg_catalog;   -- 예약 기능(pg_cron) 켜기 (이미 켜져 있으면 그냥 넘어감)
 
 select cron.schedule(
   'weekly-mystery-box',              -- 예약 이름
