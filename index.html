@@ -788,21 +788,40 @@
       "Top 100 get XP. Hit 500 points and you're in the raffle 🎲\nXPHERE Mini App Season 2 is on ⚡️\n\n@Xphere_official #XPHERE #Airdrop",
       "Fresh start, everyone's at 0 points 🔄\nNo better time to jump into XPHERE Mini App Season 2 ⛏️\n\n@Xphere_official #XPHERE #Web3",
     ];
-    function quoteTarget(m) {                                   // 'quote:' 로 시작하면 뒤의 트윗 주소, 아니면 null
-      const l = String(m.link || "").trim();
-      return /^quote:/i.test(l) ? l.slice(6).trim() : null;
+    // ============================================================
+    //  미션 링크 앞의 '표시' (2026-12-08) — Table Editor 의 link 칸에 아래처럼 넣으면 GO 버튼 동작이 바뀜
+    //    quote:트윗주소    → 문구가 채워진 X 글쓰기 창 (인용 리트윗)
+    //    retweet:트윗주소  → X 리포스트 확인 창 (한 번 탭으로 리포스트)
+    //    like:트윗주소     → X 좋아요 확인 창 (한 번 탭으로 좋아요)
+    //    표시 없음         → 링크 그대로 열기 (댓글 미션은 이걸로: X 가 '댓글 바로 쓰기' 링크를 막아 둠)
+    //  ※ 검증은 하지 않음 (General 의 quote: 미션만 서버가 X API 로 확인)
+    // ============================================================
+    function linkAction(m) {                                    // { type: quote|retweet|like, url } 또는 null
+      const mt = String(m.link || "").trim().match(/^(quote|retweet|like):\s*(.+)$/i);
+      return mt ? { type: mt[1].toLowerCase(), url: mt[2].trim() } : null;
     }
-    // GO 버튼이 실제로 열 주소 (인용 미션이면 X 글쓰기 창, 아니면 링크 그대로)
+    function plainLink(m) { const a = linkAction(m); return a ? a.url : m.link; }   // 표시를 뗀 실제 주소
+    function quoteTarget(m) {                                   // 인용 미션이면 트윗 주소, 아니면 null
+      const a = linkAction(m);
+      return (a && a.type === "quote") ? a.url : null;
+    }
+    // GO 버튼이 실제로 열 주소
     function missionOpenUrl(m) {
-      const q = quoteTarget(m);
-      if (!q) return m.link;
-      // 문구 + 미니앱(커뮤니티 봇) 링크 (2026-12-08). 인용할 트윗 주소는 url 로 맨 끝에 붙어서 인용으로 표시됨
-      const text = QUOTE_TEXTS[Math.floor(Math.random() * QUOTE_TEXTS.length)] + "\n\n👉 https://t.me/Xphere_CommunityBot";
-      return "https://x.com/intent/post?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(q);
+      const a = linkAction(m);
+      if (!a) return m.link;
+      const tid = (a.url.match(/status\/(\d+)/) || [])[1];
+      if (a.type === "retweet" && tid) return "https://x.com/intent/retweet?tweet_id=" + tid;
+      if (a.type === "like" && tid)    return "https://x.com/intent/like?tweet_id=" + tid;
+      if (a.type === "quote") {
+        // 문구 + 미니앱(커뮤니티 봇) 링크. 인용할 트윗 주소는 url 로 맨 끝에 붙어서 인용으로 표시됨
+        const text = QUOTE_TEXTS[Math.floor(Math.random() * QUOTE_TEXTS.length)] + "\n\n👉 https://t.me/Xphere_CommunityBot";
+        return "https://x.com/intent/post?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(a.url);
+      }
+      return a.url;                                             // 트윗 번호를 못 찾으면 그냥 트윗 열기
     }
     function missionPlatform(m) {
       let host = "";
-      try { host = new URL(quoteTarget(m) || m.link || "").hostname.toLowerCase(); } catch (e) {}   // 인용 미션도 X 아이콘으로
+      try { host = new URL(plainLink(m) || "").hostname.toLowerCase(); } catch (e) {}   // quote:/retweet:/like: 미션도 X 아이콘으로
       if (host === "t.me" || host.endsWith("telegram.me") || host.endsWith("telegram.org")) return "telegram";
       if (host.indexOf("discord") !== -1) return "discord";
       if (host === "x.com" || host.endsWith(".x.com") || host.indexOf("twitter.com") !== -1) return "x";
@@ -832,7 +851,7 @@
         const row = document.createElement("div");
         row.className = isDone ? "mission completed" : "mission";
         // 데일리 미션은 링크(URL)를 화면에 안 보이게 (제목만). 그 외에는 링크 표시
-        const subtext = (currentCat === "daily") ? "" : (m.link ? (quoteTarget(m) || m.link) : m.title);   // 'quote:' 접두어는 화면에 안 보이게
+        const subtext = (currentCat === "daily") ? "" : (m.link ? plainLink(m) : m.title);   // quote:/retweet:/like: 표시는 화면에 안 보이게
         row.innerHTML =
           '<div class="icon">' + missionIcon(m) + '</div>' +
           '<div class="info"><b>' + m.title + ' (' + m.points + 'p)</b>' +
