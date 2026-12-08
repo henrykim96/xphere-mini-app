@@ -796,7 +796,8 @@
     function missionOpenUrl(m) {
       const q = quoteTarget(m);
       if (!q) return m.link;
-      const text = QUOTE_TEXTS[Math.floor(Math.random() * QUOTE_TEXTS.length)];
+      // 문구 + 미니앱(커뮤니티 봇) 링크 (2026-12-08). 인용할 트윗 주소는 url 로 맨 끝에 붙어서 인용으로 표시됨
+      const text = QUOTE_TEXTS[Math.floor(Math.random() * QUOTE_TEXTS.length)] + "\n\n👉 https://t.me/Xphere_CommunityBot";
       return "https://x.com/intent/post?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(q);
     }
     function missionPlatform(m) {
