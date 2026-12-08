@@ -793,11 +793,12 @@
     //    quote:트윗주소    → 문구가 채워진 X 글쓰기 창 (인용 리트윗)
     //    retweet:트윗주소  → X 리포스트 확인 창 (한 번 탭으로 리포스트)
     //    like:트윗주소     → X 좋아요 확인 창 (한 번 탭으로 좋아요)
+    //    follow:프로필주소 → X 팔로우 확인 창 (예: follow:https://x.com/Xphere_official)
     //    표시 없음         → 링크 그대로 열기 (댓글 미션은 이걸로: X 가 '댓글 바로 쓰기' 링크를 막아 둠)
     //  ※ 검증은 하지 않음 (General 의 quote: 미션만 서버가 X API 로 확인)
     // ============================================================
     function linkAction(m) {                                    // { type: quote|retweet|like, url } 또는 null
-      const mt = String(m.link || "").trim().match(/^(quote|retweet|like):\s*(.+)$/i);
+      const mt = String(m.link || "").trim().match(/^(quote|retweet|like|follow):\s*(.+)$/i);
       return mt ? { type: mt[1].toLowerCase(), url: mt[2].trim() } : null;
     }
     function plainLink(m) { const a = linkAction(m); return a ? a.url : m.link; }   // 표시를 뗀 실제 주소
@@ -812,6 +813,10 @@
       const tid = (a.url.match(/status\/(\d+)/) || [])[1];
       if (a.type === "retweet" && tid) return "https://x.com/intent/retweet?tweet_id=" + tid;
       if (a.type === "like" && tid)    return "https://x.com/intent/like?tweet_id=" + tid;
+      if (a.type === "follow") {                                // 프로필 주소에서 @아이디만 뽑아 팔로우 확인 창으로
+        const sn = (a.url.match(/(?:x|twitter)\.com\/@?([A-Za-z0-9_]{1,15})/i) || [])[1] || a.url.replace(/^@/, "");
+        return "https://x.com/intent/follow?screen_name=" + encodeURIComponent(sn);
+      }
       if (a.type === "quote") {
         // 문구 + 미니앱(커뮤니티 봇) 링크. 인용할 트윗 주소는 url 로 맨 끝에 붙어서 인용으로 표시됨
         const text = QUOTE_TEXTS[Math.floor(Math.random() * QUOTE_TEXTS.length)] + "\n\n👉 https://t.me/Xphere_CommunityBot";
@@ -1142,7 +1147,8 @@
       { title: "Welcome to Xphere Airdrop Season 2", sub: "Complete a quick setup to join the airdrop.",  type: "agree" },
       { title: "Connect your X account",    sub: "Enter your X (Twitter) handle to continue.",    type: "xconnect", url: OB_LINKS.x },
       // 팔로우는 '안내만' (프로필을 열어야 Next 가능, 실제 팔로우 여부는 검증하지 않음 — 확인하려면 X API 호출 비용이 추가됨)
-      { title: "Follow @Xphere_official",   sub: "Open our X profile and follow us.",             type: "task", url: OB_LINKS.x,        action: "Follow @Xphere_official" },
+      // ★ 2026-12-08: 프로필 열기 → X '팔로우 확인 창'(intent/follow)으로 바로 열기. 한 번 탭으로 팔로우 (검증은 안 함)
+      { title: "Follow @Xphere_official",   sub: "Tap the button and follow us on X.",            type: "task", url: "https://x.com/intent/follow?screen_name=Xphere_official", action: "Follow @Xphere_official" },
       // ★ 2026-12-07 시즌2: 리포스트 + 댓글. 서버가 X API 로 둘 다 확인 (API 장애·한도 시에는 통과시키고 'skipped' 기록)
       { title: "Repost & Reply to our post", sub: "Tap both buttons: repost our post and leave a reply.", type: "task", url: OB_LINKS.post, action: "Open post", verifyMs: 40000, repost: true },
       // 홍보 게시물은 '안내만' (버튼을 열어 OB_TASK_WAIT_SEC 초 지나야 Next 가능, 실제 게시 여부는 검증하지 않음 — 확인하면 X API 비용이 큼)
