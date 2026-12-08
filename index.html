@@ -1124,7 +1124,7 @@
       // 팔로우는 '안내만' (프로필을 열어야 Next 가능, 실제 팔로우 여부는 검증하지 않음 — 확인하려면 X API 호출 비용이 추가됨)
       { title: "Follow @Xphere_official",   sub: "Open our X profile and follow us.",             type: "task", url: OB_LINKS.x,        action: "Follow @Xphere_official" },
       // ★ 2026-12-07 시즌2: 리포스트 + 댓글. 서버가 X API 로 둘 다 확인 (API 장애·한도 시에는 통과시키고 'skipped' 기록)
-      { title: "Repost & Reply to our post", sub: "Open the post, repost it and leave a reply.", type: "task", url: OB_LINKS.post, action: "Open post", verifyMs: 40000, repost: true },
+      { title: "Repost & Reply to our post", sub: "Tap both buttons: repost our post and leave a reply.", type: "task", url: OB_LINKS.post, action: "Open post", verifyMs: 40000, repost: true },
       // 홍보 게시물은 '안내만' (버튼을 열어 OB_TASK_WAIT_SEC 초 지나야 Next 가능, 실제 게시 여부는 검증하지 않음 — 확인하면 X API 비용이 큼)
       { title: "Share on X",                sub: "Post about the airdrop to spread the word.",    type: "task", url: OB_LINKS.share,   action: "Share on X" },
       { title: "You're all set!",           sub: "Start completing missions and earn points.",    type: "done" },
@@ -1133,6 +1133,7 @@
     const obData = { agreed: false, x_handle: "" }; // 입력값 임시보관 (지금은 X핸들만)
     const OB_TASK_WAIT_SEC = 10;                  // 'Open …' 버튼을 누른 뒤 Next 가 풀리기까지 기다리는 시간(초) — 실제로 팔로우·리포스트할 시간을 줌
     const obOpened = {};                            // 'Open …' 버튼을 처음 누른 시각 (단계 번호별)
+    const obRp = { repost: false, reply: false };   // 리포스트·댓글 단계의 두 버튼을 눌렀는지 (2026-12-08)
     let obTaskTimer = null;                         // 대기 카운트다운용 타이머
     function obTaskLeft() {                         // 남은 대기 초: -1 = 아직 안 눌렀음, 0 = 대기 끝
       const t = obOpened[obIndex];
@@ -1145,7 +1146,7 @@
       const s = OB_STEPS[obIndex];
       if (s.type === "agree") return !!obData.agreed;
       if (s.type === "xconnect") return xOauth ? myXConnected : ((obData.x_handle || "").trim().length > 0);
-      if (s.type === "task") return obTaskLeft() === 0;
+      if (s.type === "task") return obTaskLeft() === 0 && (!s.repost || (obRp.repost && obRp.reply));   // 리포스트·댓글 단계는 버튼 2개 모두 눌러야
       return true;
     }
     function updateObNext() {
@@ -1204,6 +1205,27 @@
         inp.type = "text"; inp.placeholder = "username"; inp.value = obData.x_handle || "";
         inp.addEventListener("input", function (e) { obData.x_handle = e.target.value; updateObNext(); });
         body.appendChild(inp);
+      } else if (s.type === "task" && s.repost) {
+        // ★ 2026-12-08: 리포스트·댓글 단계는 버튼 2개 (할 일이 눈에 보이게). 확인(X API)은 Next 때 한 번에 → 비용 그대로
+        //   Repost : X 의 리포스트 확인 창(intent/retweet)을 바로 엶
+        //   Reply  : 공지 트윗을 엶 (X 가 '댓글 바로 쓰기' 링크를 막아 둬서 트윗을 열어 직접 댓글)
+        //   두 버튼을 모두 눌러야 Next 가 풀림
+        const tid = (String(s.url).match(/status\/(\d+)/) || [])[1] || "";
+        [
+          { key: "repost", label: "🔁 Repost", url: tid ? "https://x.com/intent/retweet?tweet_id=" + tid : s.url },
+          { key: "reply",  label: "💬 Reply",  url: s.url },
+        ].forEach(function (b) {
+          const btn = document.createElement("button");
+          btn.className = "ob-open";
+          btn.textContent = b.label + (obRp[b.key] ? " ✓" : " ↗");
+          btn.addEventListener("click", function () {
+            window.open(b.url, "_blank");
+            obRp[b.key] = true; btn.textContent = b.label + " ✓";
+            if (!obOpened[obIndex]) obOpened[obIndex] = Date.now();   // 첫 버튼을 누른 때부터 대기 시간 계산
+            updateObNext();
+          });
+          body.appendChild(btn);
+        });
       } else if (s.type === "task") {
         // 트윗/텔레그램/디스코드 열기 버튼 (지금은 '열기'만, 검증은 나중에 API)
         const open = document.createElement("button");
