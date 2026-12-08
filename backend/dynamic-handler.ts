@@ -254,9 +254,11 @@ Deno.serve(async (req) => {
       const pw = Deno.env.get("ADMIN_PASSWORD");
       if (!pw || body.password !== pw) return json({ ok: false, reason: "unauthorized" }, 401);
       const dbL = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
-      const { data } = await dbL.from("point_log")
-        .select("kind, points, note, created_at")
-        .eq("telegram_id", Number(body.telegram_id)).order("created_at", { ascending: false }).limit(200);
+      // ★ 시즌이 시작된 뒤에는 '이번 시즌 내역'만 (2026-12-08). 지난 시즌 기록은 DB 에 그대로 있고 화면에서만 숨김
+      const seasonL = await getSeason(dbL);
+      let qL = dbL.from("point_log").select("kind, points, note, created_at").eq("telegram_id", Number(body.telegram_id));
+      if (seasonState(seasonL) !== "not_started") qL = qL.gte("created_at", seasonL.start);
+      const { data } = await qL.order("created_at", { ascending: false }).limit(200);
       return json({ ok: true, list: data || [] });
     }
 
