@@ -885,12 +885,16 @@
             const failed = !out || (!out.ok && out.reason !== "already");
             if (failed) {
               if (out && out.season) SEASON = out.season;
-              const message = (out && out.reason === "not_joined")
-                ? "Please complete the task first, then tap Verify again."
-                : (seasonMsg(out && out.reason) || "Verification failed. Please try again.");   // 시즌 밖·온보딩 전 안내
-              uiAlert(message, (out && out.reason === "not_onboarded") ? startOnboarding : undefined);
-              state = "verify";
-              btn.textContent = "Verify";
+              const rsn = out && out.reason;
+              const left = (out && typeof out.left === "number") ? " (" + out.left + " tries left today)" : "";
+              const message = (rsn === "not_joined") ? "Please complete the task first, then tap Verify again."
+                : (rsn === "quote_not_found") ? "We couldn't find your quote post yet. Please post it on X, wait about 1 minute, then tap Verify again." + left   // 인용 미션 (General) 검증 실패
+                : (rsn === "limit") ? "Too many attempts today. Please try again tomorrow."
+                : (rsn === "x_not_connected") ? "Please connect your X account first."
+                : (seasonMsg(rsn) || "Verification failed. Please try again.");   // 시즌 밖·온보딩 전 안내
+              uiAlert(message, (rsn === "not_onboarded") ? startOnboarding : undefined);
+              state = (rsn === "quote_not_found" && quoteTarget(m)) ? "go" : "verify";   // 인용을 못 찾았으면 GO 로 되돌려 글쓰기 창을 다시 열 수 있게
+              btn.textContent = state === "go" ? "GO" : "Verify";
               btn.disabled = false;
               btn.classList.remove("checking");
               return;

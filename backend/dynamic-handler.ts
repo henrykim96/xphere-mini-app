@@ -193,6 +193,27 @@ async function checkRepost(token, tweetId, username, knownUserId) {
   return { state: missing.length ? "not_found" : "found", missing, userId };
 }
 
+// ============================================================
+//  인용 리트윗 미션 검증 (2026-12-08) — General 탭의 'quote:' 미션만
+//  그 유저의 최근 게시물 5개에서 대상 트윗을 인용(quoted)한 글이 있는지 확인. 호출 1번(계정 번호를 모르면 2번)
+//  결과 state: found | not_found | no_account | error(API 장애·크레딧 소진·지출 한도 → 화면에선 통과 처리)
+// ============================================================
+async function checkQuote(token, tweetId, username, knownUserId) {
+  let userId = knownUserId ? String(knownUserId) : null;
+  if (!userId) {                                   // X 로그인 연동 전(시즌1 초기)에 핸들만 입력한 유저 → 핸들로 계정 번호 조회
+    if (!username) return { state: "no_account" };
+    const u = await xGet("/users/by/username/" + encodeURIComponent(username), token);
+    if (u.status !== 200) return { state: "error" };
+    if (!u.body || !u.body.data) return { state: "no_account" };
+    userId = String(u.body.data.id);
+  }
+  const t = await xGet("/users/" + userId + "/tweets?max_results=5&tweet.fields=referenced_tweets", token);
+  if (t.status !== 200) return { state: "error" };
+  const list = (t.body && t.body.data) || [];
+  const hit = list.some((p) => (p.referenced_tweets || []).some((r) => r.type === "quoted" && String(r.id) === String(tweetId)));
+  return { state: hit ? "found" : "not_found" };
+}
+
 Deno.serve(async (req) => {
   const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, content-type, apikey" };
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -470,13 +491,41 @@ Deno.serve(async (req) => {
       const { data: ob } = await db.from("app_users").select("onboarded").eq("telegram_id", telegram_id).maybeSingle();
       if (!ob || !ob.onboarded) return json({ ok: false, reason: "not_onboarded" }); // ★ 온보딩 안 끝낸 유저는 미션 불가
       const { data: mission } = await db.from("missions")
-        .select("title, points, category, active, verify_type, verify_target").eq("id", mission_id).maybeSingle();
+        .select("title, points, category, active, verify_type, verify_target, link").eq("id", mission_id).maybeSingle();
       if (!mission || !mission.active) return json({ ok: false, reason: "no_mission" }, 404);
       if (mission.verify_type === "telegram") {
         const joined = await isTelegramMember(mission.verify_target, telegram_id);
         if (!joined) return json({ ok: false, reason: "not_joined" });
       }
       const day = mission.category === "general" ? "2000-01-01" : utcToday();
+
+      // ★ 인용 리트윗 미션 실제 검증 (2026-12-08) — General 탭의 'quote:' 미션만. Daily 의 인용 미션은 검증 안 함
+      //   하루 시도 횟수는 온보딩 리포스트 확인과 같은 칸(x_check_count, 하루 X_MAX_CHECKS_PER_DAY 번)을 같이 씀
+      //   X API 가 장애·지출 한도면 막지 않고 통과시키되 포인트 내역에 '(unverified)' 표시 → 지급 전 점검 대상
+      let unverified = false;
+      const qm = String(mission.link || "").match(/^quote:\s*\S*\/status\/(\d+)/i);
+      if (qm && mission.category === "general") {
+        const { data: already } = await db.from("completions").select("mission_id")
+          .eq("telegram_id", telegram_id).eq("mission_id", mission_id).eq("day", day).limit(1);
+        if (already && already.length) {             // 이미 완료한 미션이면 API 를 부르지 않고 바로 '이미 완료' 응답
+          const { data: u0 } = await db.from("app_users").select("points").eq("telegram_id", telegram_id).maybeSingle();
+          return json({ ok: false, reason: "already", points: u0 ? u0.points : 0 });
+        }
+        const xtoken = Deno.env.get("X_BEARER_TOKEN");
+        if (!xtoken) unverified = true;              // X API 설정이 없으면 검증 없이 통과
+        else {
+          const { data: xu } = await db.from("app_users").select("x_handle, x_user_id, x_check_count, x_check_day").eq("telegram_id", telegram_id).maybeSingle();
+          if (!xu || (!xu.x_user_id && !xu.x_handle)) return json({ ok: false, reason: "x_not_connected" });
+          const today = utcToday();
+          const used = (xu.x_check_day === today) ? (xu.x_check_count || 0) : 0;
+          if (used >= X_MAX_CHECKS_PER_DAY) return json({ ok: false, reason: "limit", left: 0 });
+          await db.from("app_users").update({ x_check_day: today, x_check_count: used + 1 }).eq("telegram_id", telegram_id); // 호출 전에 횟수부터 기록
+          const r = await checkQuote(xtoken, qm[1], xu.x_handle, xu.x_user_id);
+          if (r.state === "not_found") return json({ ok: false, reason: "quote_not_found", left: X_MAX_CHECKS_PER_DAY - (used + 1) });
+          if (r.state === "no_account") return json({ ok: false, reason: "x_not_connected" });
+          if (r.state === "error") unverified = true; // 장애·한도 → 통과
+        }
+      }
       const { error: insErr } = await db.from("completions").insert({ telegram_id, mission_id, day });
       if (insErr) {
         const { data: u } = await db.from("app_users").select("points").eq("telegram_id", telegram_id).maybeSingle();
@@ -485,7 +534,7 @@ Deno.serve(async (req) => {
       const { data: u } = await db.from("app_users").select("points").eq("telegram_id", telegram_id).maybeSingle();
       const newPoints = (u ? u.points : 0) + mission.points;
       await db.from("app_users").upsert({ telegram_id, points: newPoints });
-      await logPoints(db, telegram_id, "mission", mission.points, mission.title || "Mission"); // 내역 기록
+      await logPoints(db, telegram_id, "mission", mission.points, (mission.title || "Mission") + (unverified ? " (unverified)" : "")); // 내역 기록 (검증 못 하고 통과했으면 표시)
       await tryPayReferral(db, telegram_id); // 미션 완료로 초대 보상 조건(미션 N개)이 채워졌을 수 있음
       return json({ ok: true, points: newPoints, added: mission.points });
     }
