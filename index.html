@@ -138,6 +138,15 @@
       border-color: transparent; box-shadow: 0 6px 20px rgba(225,29,42,0.35);
     }
     .tab .count { opacity: .8; font-size: 12px; margin-left: 4px; }
+    /* 시즌 정보 + 추첨 진행 상황 카드 (시즌2) */
+    .season { margin: 14px 0 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--card-bg); }
+    .season .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .season .label { color: var(--red-hi); font-size: 11px; font-weight: 800; letter-spacing: 1px; }
+    .season .when { color: var(--muted); font-size: 12px; }
+    .season .raffle { margin-top: 10px; font-size: 13px; font-weight: 700; }
+    .season .raffle small { color: var(--muted); font-weight: 600; }
+    .season .bar { margin-top: 8px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.06); overflow: hidden; }
+    .season .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--red), var(--red-hi)); transition: width .4s; }
     .reset-note { color: var(--muted); font-size: 12px; margin: 16px 4px 12px; display: flex; align-items: center; gap: 6px; }
     .reset-note::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--red-hi); box-shadow: 0 0 8px var(--red-hi); }
 
@@ -260,6 +269,8 @@
     .splash-logo img.ready { opacity: 1; }
     .splash-name { font-family: "Orbitron", "Segoe UI", sans-serif; text-align: center; font-size: 27px; font-weight: 800; letter-spacing: 5px; padding-left: 5px; color: #fff; line-height: 1.25; margin-top: 8px; animation: splashUp .7s ease .35s both; }
     .splash-name span { display: block; font-size: 22px; font-weight: 500; letter-spacing: 9px; padding-left: 9px; margin-top: 4px; }
+    /* 시즌 표시 (2026-12-08 시즌2) — 로딩 화면 맨 아래 빨간 글씨 */
+    .splash-name em { display: block; font-style: normal; font-size: 15px; font-weight: 700; letter-spacing: 7px; padding-left: 7px; margin-top: 12px; color: var(--red-hi); text-shadow: 0 0 12px rgba(255,53,71,0.6); }
     .splash-bar { width: 220px; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; animation: splashUp .7s ease .5s both; }
     .splash-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, var(--red), var(--red-hi)); animation: splashFill calc(var(--splash-ms) - 500ms) cubic-bezier(.45,.05,.35,1) .2s forwards; }
     @keyframes splashPop  { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: scale(1); } }
@@ -303,14 +314,14 @@
   <!-- ===== 시작 화면(스플래시) — 앱 로딩이 끝나면 JS(hideSplash)가 걷어냄 ===== -->
   <div id="splash">
     <div class="splash-logo"><img id="splashLogo" alt="" /></div>
-    <div class="splash-name">XPHERE<span>MINI APP</span></div>
+    <div class="splash-name">XPHERE<span>MINI APP</span><em>SEASON 2</em></div>
     <div class="splash-bar"><i></i></div>
   </div>
 
   <!-- ===== 히어로 (X 로고) ===== -->
   <div class="hero">
     <div>
-      <div class="brand-label">Xphere Airdrop</div>
+      <div class="brand-label">Xphere Airdrop · Season 2</div>
       <h1>Earn <span class="thin">&</span><br>Claim Points</h1>
     </div>
     <!-- Xphere 공식 로고 파일 -->
@@ -327,6 +338,16 @@
     <div class="pts"><div class="n" id="userPoints">0</div><div class="u">Point</div></div>
   </div>
   <div class="subnav"><a>Earnings</a><a id="navRef">Referrals</a><a id="navLog">History</a></div>
+
+  <!-- ===== 시즌 정보 + 추첨 자격 진행 상황 (내용은 JS 의 renderSeason 이 채움) ===== -->
+  <div class="season" id="seasonBox">
+    <div class="top">
+      <div class="label" id="seasonLabel">SEASON 2</div>
+      <div class="when" id="seasonWhen"></div>
+    </div>
+    <div class="raffle" id="raffleText"></div>
+    <div class="bar"><i id="raffleBar"></i></div>
+  </div>
 
   <!-- ===== 초대 링크 (REFERRAL_ENABLED=false 이면 JS가 숨김) ===== -->
   <div class="ref" id="refBox">
@@ -362,6 +383,7 @@
           <li>Each wallet and X handle can be registered to one account only.</li>
           <li>Your X account is the one you connected during setup and cannot be changed.</li>
           <li>Only users who register a wallet are eligible for airdrop rewards.</li>
+          <li>Season 2 rewards: Top 100 ranking + raffle for users with 500+ points.</li>
         </ul>
         <p class="notes-warn">We are not responsible for any reward loss caused by incorrect information.</p>
       </div>
@@ -409,7 +431,7 @@
         <h2>Points History</h2>
         <button class="modal-close" id="logClose">✕</button>
       </div>
-      <p class="modal-sub">Your latest 100 point records.</p>
+      <p class="modal-sub">Your Season 2 point records (latest 100).</p>
       <div class="rf-list" id="logList"></div>
     </div>
   </div>
@@ -515,9 +537,17 @@
     document.getElementById("avatar").textContent = (user.first_name || "?").charAt(0).toUpperCase();
     // ★ 초대(레퍼럴) 기능 스위치. 끄려면 false (backend/dynamic-handler.ts의 REFERRAL_ENABLED도 같이)
     const REFERRAL_ENABLED = true;
-    // ★ 지갑·SNS 등록 마감 (UTC, 한국시간 12/1 08:59). 서버(dynamic-handler.ts)의 REG_DEADLINE_MS와 같은 값이어야 함
-    const REG_DEADLINE_MS = Date.parse("2026-11-30T23:59:59Z");
-    function regClosed() { return Date.now() > REG_DEADLINE_MS; }
+    // ★ 시즌 기간·추첨 기준 (2026-12-04 시즌2). 실제 값은 앱이 열릴 때 서버(load_user)가 DB 표 app_config 에서 읽어 보내줌.
+    //   아래는 서버 응답이 오기 전/실패했을 때만 쓰는 기본값. 마감 연장은 DB 의 season_end 만 바꾸면 됨 (이 파일 수정 불필요)
+    //   start 가 null 이면 시작일 미정(TBA) → 화면에 "Coming soon" 으로 표시
+    let SEASON = { start: null, end: "2027-03-10T23:59:59Z", raffle_min: 500, state: "not_started" };
+    function regClosed() { return Date.now() > Date.parse(SEASON.end); }   // 지갑 등록은 시즌 마감 전까지 가능
+    // 날짜를 "Mar 10, 2027" 처럼 (UTC 기준) 표시
+    function fmtDate(iso, withYear) {
+      const o = { month: "short", day: "numeric", timeZone: "UTC" };
+      if (withYear) o.year = "numeric";
+      return new Date(iso).toLocaleDateString("en-US", o);
+    }
     document.getElementById("refLink").textContent = "https://t.me/Xphere_CommunityBot?startapp=ref_" + user.id; // 내 초대링크
     if (!REFERRAL_ENABLED) {                       // 꺼져 있으면 초대 링크 박스와 상단 Referrals 메뉴 숨김
       document.getElementById("refBox").style.display = "none";
@@ -565,12 +595,29 @@
 
     // 앱 열릴 때: 내 유저 정보를 '서버'에서 불러옴 (DB 직접 접근은 잠갔음 — 조작 방지)
     //  처음 온 유저면 서버가 알아서 새로 등록해줌
+    let userLoaded = false;   // 내 정보를 서버에서 제대로 받아왔는지 (실패했는데 온보딩을 띄우면 기존 유저가 온보딩을 다시 보게 됨)
+    let myMystery = null;     // 주간 미스터리박스 당첨 정보 { id, points } (2026-12-08)
+
+    // 미스터리박스 당첨 팝업 — 같은 당첨은 한 번만 보여줌 (이 기기에 '본 당첨 번호'를 기억)
+    function showMysteryWin() {
+      if (!myMystery) return;
+      let seen = null;
+      try { seen = localStorage.getItem("mysterySeen"); } catch (e) {}
+      if (seen === String(myMystery.id)) return;               // 이미 본 당첨
+      try { localStorage.setItem("mysterySeen", String(myMystery.id)); } catch (e) {}
+      const big = myMystery.points >= 300;
+      uiAlert((big ? "🎉 JACKPOT! " : "🎁 ") + "Weekly Mystery Box: +" + myMystery.points + " bonus Points!\n\nThanks for checking in every day last week. Keep it up for another chance! ✅");
+      if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+    }
     async function loadUser() {
       const out = await callApi({ action: "load_user" });
       if (!out || !out.ok) {
         uiAlert("Failed to load. Please reopen the app.");
         return;
       }
+      userLoaded = true;
+      if (out.season) SEASON = out.season;       // 시즌 기간·추첨 기준 (서버 값)
+      myMystery = out.mystery || null;           // 최근 7일 미스터리박스 당첨 (없으면 null)
       const data = out.user || { points: 0, streak: 0, last_checkin: null };
       pointsEl.textContent = data.points;        // 점수 표시
       myStreak = data.streak || 0;               // 연속출석 기억
@@ -600,8 +647,35 @@
       } catch (e) { return { ok: false, reason: "network" }; }
     }
 
+    // ===== 시즌 카드: 남은 기간 + 추첨 자격(기준 점수) 진행 상황 =====
+    //  점수가 바뀔 때마다 다시 그림 (loadUser·출석·미션 뒤에 호출)
+    function renderSeason() {
+      const pts = Number(pointsEl.textContent) || 0;
+      const need = SEASON.raffle_min || 500;
+      const st = SEASON.state;
+      const when = document.getElementById("seasonWhen");
+      if (when) when.textContent = st === "not_started" ? (SEASON.start ? "Starts " + fmtDate(SEASON.start) + " (UTC)" : "Coming soon")
+        : st === "ended" ? "Season ended" : "Ends " + fmtDate(SEASON.end) + " (UTC)";
+      const rt = document.getElementById("raffleText");
+      if (rt) {
+        if (pts >= need) rt.innerHTML = "🎲 Raffle eligible ✓ <small>· " + pts.toLocaleString() + " Points</small>";
+        else rt.innerHTML = "🎲 Raffle: " + pts.toLocaleString() + " / " + need.toLocaleString() + " Points <small>· reach " + need.toLocaleString() + " to enter</small>";
+      }
+      const bar = document.getElementById("raffleBar");
+      if (bar) bar.style.width = Math.min(100, Math.round(pts / need * 100)) + "%";
+    }
+    // 시즌 밖이거나 온보딩 전이라 포인트를 못 받을 때 안내 문구
+    function seasonMsg(reason) {
+      if (reason === "season_not_started") return SEASON.start
+        ? "Season 2 starts on " + fmtDate(SEASON.start, true) + " (UTC). See you then!"
+        : "Season 2 is coming soon. Stay tuned!";
+      if (reason === "season_ended") return "This season has ended. Stay tuned for the next one!";
+      if (reason === "not_onboarded") return "Please complete the setup first.";
+      return null;
+    }
+
     // ===== 3) 출석체크 =====
-    const CHECKIN_POINTS = 2;   // 출석 한 번당 보상 점수
+    const CHECKIN_POINTS = 2;   // 출석 한 번당 보상 점수 (+ 서버가 뽑는 럭키박스 보너스)
 
     // UTC 기준 '어제' 날짜 — 연속출석이 아직 살아있는지 판단할 때 사용
     function utcYesterday() {
@@ -629,12 +703,18 @@
         }
       }
       if (btn) {
-        if (checkedToday) {                      // 오늘 했으면 → 버튼 잠금
+        if (SEASON.state !== "live") {           // 시즌 시작 전·마감 후 → 버튼 잠금 + 안내
+          btn.textContent = SEASON.state === "not_started"
+            ? (SEASON.start ? "Season 2 starts " + fmtDate(SEASON.start) + " (UTC)" : "Season 2 coming soon")
+            : "Season ended";
+          btn.classList.remove("ready");
+          btn.disabled = true;
+        } else if (checkedToday) {               // 오늘 했으면 → 버튼 잠금
           btn.textContent = "Checked in · " + myStreak + " day streak";
           btn.classList.remove("ready");
           btn.disabled = true;
         } else {                                 // 아직이면 → 누를 수 있는 빨간 버튼
-          btn.textContent = "Check in (+" + CHECKIN_POINTS + ")";
+          btn.textContent = "Check in (+" + CHECKIN_POINTS + " + 🎁 Lucky Box)";
           btn.classList.add("ready");
           btn.disabled = false;
         }
@@ -654,13 +734,22 @@
       checkingIn = false;
       if (!out || (!out.ok && out.reason !== "already")) {
         if (cbtn) cbtn.disabled = false;            // 실패 시 다시 누를 수 있게
-        uiAlert("Check-in failed. Please try again."); return;
+        if (out && out.season) SEASON = out.season;
+        const sm = seasonMsg(out && out.reason);    // 시즌 밖 / 온보딩 전이면 그 이유를 안내
+        if (out && out.reason === "not_onboarded") { uiAlert(sm, startOnboarding); return; }
+        uiAlert(sm || "Check-in failed. Please try again."); return;
       }
       myLastCheckin = utcToday();
       if (typeof out.streak === "number") myStreak = out.streak;
       if (typeof out.points === "number") pointsEl.textContent = out.points;
       if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success"); // 진동 피드백
       renderCheckin();                              // 화면 갱신(잠금 상태로)
+      renderSeason();                               // 추첨 진행 막대 갱신
+      // 럭키박스 결과 (서버가 뽑은 보너스). 10 이상이면 더 크게 축하
+      if (out.ok && out.lucky) {
+        const big = out.lucky >= 10;
+        uiAlert((big ? "🎉 JACKPOT! " : "🎁 ") + "Lucky Box: +" + out.lucky + " bonus Points!\nCheck-in total: +" + (CHECKIN_POINTS + out.lucky) + " Points");
+      }
     }
 
     // ===== 4) 미션 =====
@@ -684,9 +773,35 @@
       discord: '<svg viewBox="0 0 24 24" aria-label="Discord"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>',
     };
     // 미션 링크 주소(없으면 제목 글자)로 어느 플랫폼 미션인지 판단
+    // ============================================================
+    //  인용 리트윗 미션 (2026-12-07 시즌2 추가)
+    //  ★ Table Editor 에서 미션 link 를  quote:https://x.com/Xphere_official/status/트윗번호  처럼 앞에 'quote:' 를 붙여 넣으면
+    //    GO 버튼이 X 글쓰기 창을 '아래 문구 중 하나 + 그 트윗 링크'로 채워서 엶 → 유저는 게시만 누르면 인용 리트윗 완료
+    //  (트윗 링크가 들어간 글은 X 에서 인용 리트윗으로 표시됨. 실제 게시 여부는 검증하지 않음 — 다른 데일리 미션과 같음)
+    //  문구는 무작위로 골라짐 (같은 문장 반복은 스팸으로 분류될 수 있어서). 추가·삭제 자유
+    // ============================================================
+    const QUOTE_TEXTS = [
+      "⛏️ Stacking points in the XPHERE Mini App Season 2 🔥\n\n@Xphere_official #XPHERE",
+      "Daily check-in ✅ Lucky Box 🎁 Missions 🎯\n\nXPHERE Mini App Season 2 is live ⚡️\n\n@Xphere_official #XPHERE",
+      "200,000 XP up for grabs in XPHERE Mini App Season 2 👀\n\n@Xphere_official #XPHERE #Airdrop",
+      "Another day, another mission done on XPHERE ⚡️\n\n@Xphere_official #XPHERE",
+      "Going for the top 100 (or at least the raffle 🎲) in XPHERE Mini App Season 2!\n\n@Xphere_official #XPHERE",
+      "Keep an eye on XPHERE 👀⛏️\n\n@Xphere_official #XPHERE #Web3",
+    ];
+    function quoteTarget(m) {                                   // 'quote:' 로 시작하면 뒤의 트윗 주소, 아니면 null
+      const l = String(m.link || "").trim();
+      return /^quote:/i.test(l) ? l.slice(6).trim() : null;
+    }
+    // GO 버튼이 실제로 열 주소 (인용 미션이면 X 글쓰기 창, 아니면 링크 그대로)
+    function missionOpenUrl(m) {
+      const q = quoteTarget(m);
+      if (!q) return m.link;
+      const text = QUOTE_TEXTS[Math.floor(Math.random() * QUOTE_TEXTS.length)];
+      return "https://x.com/intent/post?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent(q);
+    }
     function missionPlatform(m) {
       let host = "";
-      try { host = new URL(m.link || "").hostname.toLowerCase(); } catch (e) {}
+      try { host = new URL(quoteTarget(m) || m.link || "").hostname.toLowerCase(); } catch (e) {}   // 인용 미션도 X 아이콘으로
       if (host === "t.me" || host.endsWith("telegram.me") || host.endsWith("telegram.org")) return "telegram";
       if (host.indexOf("discord") !== -1) return "discord";
       if (host === "x.com" || host.endsWith(".x.com") || host.indexOf("twitter.com") !== -1) return "x";
@@ -716,7 +831,7 @@
         const row = document.createElement("div");
         row.className = isDone ? "mission completed" : "mission";
         // 데일리 미션은 링크(URL)를 화면에 안 보이게 (제목만). 그 외에는 링크 표시
-        const subtext = (currentCat === "daily") ? "" : (m.link ? m.link : m.title);
+        const subtext = (currentCat === "daily") ? "" : (m.link ? (quoteTarget(m) || m.link) : m.title);   // 'quote:' 접두어는 화면에 안 보이게
         row.innerHTML =
           '<div class="icon">' + missionIcon(m) + '</div>' +
           '<div class="info"><b>' + m.title + ' (' + m.points + 'p)</b>' +
@@ -740,7 +855,7 @@
 
             // 1) GO — 링크 열고 Verify 로 전환 (검증은 안 함)
             if (state === "go") {
-              if (m.link) window.open(m.link, "_blank");
+              if (m.link) window.open(missionOpenUrl(m), "_blank");   // 인용 미션이면 문구가 채워진 X 글쓰기 창
               state = "verify";
               btn.textContent = "Verify";
               return;
@@ -769,10 +884,11 @@
             // 실패 → 다시 Verify 로 되돌려서 재시도 가능하게
             const failed = !out || (!out.ok && out.reason !== "already");
             if (failed) {
+              if (out && out.season) SEASON = out.season;
               const message = (out && out.reason === "not_joined")
                 ? "Please complete the task first, then tap Verify again."
-                : "Verification failed. Please try again.";
-              if (tg && tg.showAlert) tg.showAlert(message); else alert(message);
+                : (seasonMsg(out && out.reason) || "Verification failed. Please try again.");   // 시즌 밖·온보딩 전 안내
+              uiAlert(message, (out && out.reason === "not_onboarded") ? startOnboarding : undefined);
               state = "verify";
               btn.textContent = "Verify";
               btn.disabled = false;
@@ -782,7 +898,7 @@
 
             // 3) 성공 — 완료 처리
             doneToday.add(m.id);
-            if (out && typeof out.points === "number") pointsEl.textContent = out.points; // 서버가 준 최종 점수
+            if (out && typeof out.points === "number") { pointsEl.textContent = out.points; renderSeason(); } // 서버가 준 최종 점수 + 추첨 막대 갱신
             if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
             renderMissions();                                     // 완료 미션을 아래로 이동
           });
@@ -812,9 +928,9 @@
     async function processReferral() {
       if (!REFERRAL_ENABLED) return;                    // 기능 꺼짐
       const sp = (tg && tg.initDataUnsafe) ? tg.initDataUnsafe.start_param : null;
-      if (!sp || sp.indexOf("ref_") !== 0) return;      // 초대 파라미터 없음
-      const refId = parseInt(sp.slice(4), 10);          // ref_ 뒤의 숫자 = 추천인 ID
-      if (!refId) return;
+      let refId = (sp && sp.indexOf("ref_") === 0) ? parseInt(sp.slice(4), 10) : 0;   // ① 초대링크로 미니앱이 바로 열린 경우 (startapp=ref_ID)
+      if (!refId) refId = parseInt(new URLSearchParams(location.search).get("ref") || "", 10) || 0;   // ② 봇 /start ref_ID → Play 버튼 주소의 ?ref=ID (2026-12-04 보강)
+      if (!refId) return;                               // 초대 파라미터 없음
       await callApi({ referrer_id: refId });  // 서버가 검증
     }
 
@@ -825,12 +941,12 @@
       const closed = regClosed();
       const t = document.getElementById("regTitle"), d = document.getElementById("regDeadline"), b = document.getElementById("regBadge");
       if (t) t.textContent = closed ? "Registration closed" : "Register now";
-      if (d) d.textContent = closed ? "Review what you submitted →" : "Register wallet & X handle · Closes Nov 30 (UTC) →";
+      if (d) d.textContent = closed ? "Review what you submitted →" : "Register wallet & X handle · Closes " + fmtDate(SEASON.end) + " (UTC) →";
       if (b) { b.textContent = closed ? "Closed" : "Open"; b.className = "badge" + (closed ? "" : " open"); }
       const st = document.getElementById("regStatus");
       if (st) st.textContent = closed
         ? "Registration is closed. You can review what was submitted."
-        : "Registration is open until Nov 30, 2026 (UTC). You can edit your details until then.";
+        : "Registration is open until " + fmtDate(SEASON.end, true) + " (UTC). You can edit your details until then.";
       ["regAgree", "regWallet", "regX"].forEach(function (id) { const el = document.getElementById(id); if (el) el.disabled = closed; });
       const sb = document.getElementById("regSubmit"); if (sb) sb.style.display = closed ? "none" : "";
     }
@@ -843,7 +959,7 @@
       if (r === "bad_x")        return "Invalid X handle. Use letters, numbers and underscore only (up to 15 characters).";
       if (r === "x_taken")      return "This X handle is already registered to another account.";
       if (r === "x_locked")     return "Your X handle is locked after verification.";
-      if (r === "repost_required") return "Please repost our tweet to continue.";
+      if (r === "repost_required") return "Please repost and reply to our tweet to continue.";
       if (r === "x_not_connected") return "Please connect your X account to continue.";
       return "Failed to save. Please try again.";
     }
@@ -895,7 +1011,7 @@
     function closeRef() { document.getElementById("refModal").style.display = "none"; }
 
     // ===== 내 포인트 내역 (상단 History 클릭 시) — 열 때마다 서버에서 최신 100건을 받아옴 =====
-    const LOG_KIND = { mission: "Mission", checkin: "Check-in", referral: "Referral" };
+    const LOG_KIND = { mission: "Mission", checkin: "Check-in", referral: "Referral", lucky: "Lucky Box", mystery: "Mystery Box" };   // mystery = 주간 미스터리박스 (SQL 로 지급)
     async function openLog() {
       document.getElementById("logModal").style.display = "flex";
       const list = document.getElementById("logList");
@@ -976,32 +1092,35 @@
     // ※ X 의 in_reply_to 는 현재 무시되어 '답글'이 아니라 새 게시물로 올라감 → 그래서 답글이 아니라 홍보 게시물로 운영
     // 문구는 아래 중 하나가 무작위로 채워짐 (같은 문장이 반복되면 스팸으로 분류될 수 있어서). 유저가 고쳐도 됨, 링크는 따로 붙음. 추가·삭제 자유
     const OB_SHARE_TEXTS = [
-      // 01 Mini App Launch
-      "🚀 The XPHERE Mini App is LIVE! ⛏️⚡️\n\nCheck in daily, complete missions, and earn points!\n\n🏆 Top participants can receive XP token rewards during our November airdrop event.\n\nJoin now 👇\n@Xphere_official\n\n#XPHERE #Web3",
-      // 02 November Airdrop
-      "🎁 The XPHERE November Airdrop Event is here!\n\nEarn points by checking in, engaging with posts, and completing missions in the XPHERE Mini App.\n\nXP token rewards await top participants. 🏆\n\nGet started 👇\n@Xphere_official\n\n#XPHERE #Airdrop",
+      // ★ 2026-12-04 시즌2용으로 교체 (시즌1 '11월 이벤트' 문구 → 시즌2: 20만 XP, 랭킹+추첨, 럭키박스)
+      // 01 Season 2 Launch
+      "🚀 XPHERE Mini App Season 2 is LIVE! ⛏️⚡️\n\n💰 200,000 XP reward pool\n🏆 Top 100 ranking rewards\n🎲 Raffle for everyone with 500+ points\n\nJoin now 👇\n@Xphere_official\n\n#XPHERE #Airdrop",
+      // 02 Bigger Rewards
+      "🎁 Season 2 of the XPHERE Mini App is here, with a bigger reward pool!\n\nCheck in daily, complete missions and earn points to win XP tokens. 🏆\n\nGet started 👇\n@Xphere_official\n\n#XPHERE #Web3",
       // 03 Quick Introduction
-      "Looking for a new Web3 activity? 👀\n\nCheck out the XPHERE Mini App!\n\n✅ Daily check-ins\n🎯 Missions & points\n🏆 XP token rewards for top participants\n\nJoin the November event! ⚡️\n\n@Xphere_official #XPHERE",
-      // 04 Earn Points
-      "⛏️ Every check-in counts!\n\nExplore the XPHERE Mini App and earn points by completing daily check-ins and missions throughout November.\n\nKeep participating for a chance to receive XP token rewards! ⚡️\n\n@Xphere_official #XPHERE #Web3",
-      // 05 Community
-      "🌐 Let's get involved with XPHERE!\n\nThe XPHERE Mini App features daily check-ins, social missions, and points to collect.\n\nTake part in the November event and aim for XP token rewards! 🏆\n\nJoin here 👇\n@Xphere_official\n\n#XPHERE",
+      "Looking for a new Web3 activity? 👀\n\nThe XPHERE Mini App Season 2 is on!\n\n✅ Daily check-ins\n🎁 Lucky Box bonus\n🎯 Missions & points\n🎲 Raffle + 🏆 ranking rewards\n\n@Xphere_official #XPHERE",
+      // 04 Lucky Box
+      "🎁 Every check-in opens a Lucky Box!\n\nEarn bonus points daily in the XPHERE Mini App Season 2 and climb toward XP token rewards. ⚡️\n\n@Xphere_official #XPHERE #Airdrop",
+      // 05 Raffle
+      "🎲 Not only the top players win this time!\n\nReach 500 points in the XPHERE Mini App Season 2 and enter the raffle for XP token rewards.\n\nJoin here 👇\n@Xphere_official\n\n#XPHERE",
       // 06 Casual Discovery
-      "Found something new to try this November 👀⚡️\n\nThe XPHERE Mini App lets you earn points through check-ins and missions.\n\nTop participants can qualify for XP token rewards. Worth checking out! ⛏️\n\n@Xphere_official #XPHERE #Airdrop",
+      "Found something new to try 👀⚡️\n\nThe XPHERE Mini App lets you earn points through check-ins and missions. Season 2 has a 200,000 XP reward pool!\n\nWorth checking out ⛏️\n\n@Xphere_official #XPHERE #Airdrop",
       // 07 Daily Missions
-      "Your daily missions just got more exciting! 🎯\n\nCheck in, engage with XPHERE posts, and collect points with the XPHERE Mini App.\n\n🏆 Top participants can earn XP token rewards in the November event.\n\nStart here 👇\n@Xphere_official #XPHERE",
-      // 08 Join the Event
-      "⚡️ Join the XPHERE November Airdrop Event!\n\n📲 Explore the Mini App\n✅ Check in daily\n🎯 Complete missions\n⭐ Earn points\n\nTop participants are eligible for XP token rewards.\n\nDon't miss out 👇\n@Xphere_official\n\n#XPHERE #Web3",
-      // 09 XP Rewards
-      "👀 XP token rewards are up for grabs for top participants!\n\nJoin the XPHERE Mini App, complete missions, and earn points throughout November.\n\nEvery mission is another chance to climb higher. ⛏️⚡️\n\nGet involved 👇\n@Xphere_official #XPHERE",    ];
+      "Your daily routine just got more rewarding! 🎯\n\nCheck in, engage with XPHERE posts and collect points in the XPHERE Mini App Season 2.\n\n🏆 Ranking + 🎲 raffle rewards await.\n\n@Xphere_official #XPHERE",
+      // 08 Join the Season
+      "⚡️ Join XPHERE Mini App Season 2!\n\n📲 Open the Mini App\n✅ Check in daily\n🎯 Complete missions\n⭐ Earn points\n\n200,000 XP in rewards for top players and raffle winners.\n\n@Xphere_official #XPHERE #Web3",
+      // 09 Fresh Start
+      "🔄 Season 2 = a fresh start for everyone!\n\nAll points reset to 0 in the XPHERE Mini App. Now is the best time to jump in and aim for XP token rewards. ⛏️⚡️\n\n@Xphere_official #XPHERE",
+    ];
     const obShareText = OB_SHARE_TEXTS[Math.floor(Math.random() * OB_SHARE_TEXTS.length)];
     OB_LINKS.share = "https://x.com/intent/post?text=" + encodeURIComponent(obShareText) + "&url=" + encodeURIComponent(OB_LINKS.post);   // 공유할 때 붙는 링크 = 이벤트 홍보 트윗 (프로필로 바꾸려면 OB_LINKS.post → OB_LINKS.x)
     const OB_STEPS = [
-      { title: "Welcome to Xphere Airdrop", sub: "Complete a quick setup to join the airdrop.",  type: "agree" },
+      { title: "Welcome to Xphere Airdrop Season 2", sub: "Complete a quick setup to join the airdrop.",  type: "agree" },
       { title: "Connect your X account",    sub: "Enter your X (Twitter) handle to continue.",    type: "xconnect", url: OB_LINKS.x },
       // 팔로우는 '안내만' (프로필을 열어야 Next 가능, 실제 팔로우 여부는 검증하지 않음 — 확인하려면 X API 호출 비용이 추가됨)
       { title: "Follow @Xphere_official",   sub: "Open our X profile and follow us.",             type: "task", url: OB_LINKS.x,        action: "Follow @Xphere_official" },
-      { title: "Repost & Like our post",    sub: "Open the post, then repost and like it.",     type: "task", url: OB_LINKS.post,     action: "Open post", verifyMs: 40000, repost: true }, // verifyMs: Next 누르면 이 시간(ms) 동안 "Verifying…" 연출 (실제 확인 아님 — 나중에 X API 확인으로 교체)
+      // ★ 2026-12-07 시즌2: 리포스트 + 댓글. 서버가 X API 로 둘 다 확인 (API 장애·한도 시에는 통과시키고 'skipped' 기록)
+      { title: "Repost & Reply to our post", sub: "Open the post, repost it and leave a reply.", type: "task", url: OB_LINKS.post, action: "Open post", verifyMs: 40000, repost: true },
       // 홍보 게시물은 '안내만' (버튼을 열어 OB_TASK_WAIT_SEC 초 지나야 Next 가능, 실제 게시 여부는 검증하지 않음 — 확인하면 X API 비용이 큼)
       { title: "Share on X",                sub: "Post about the airdrop to spread the word.",    type: "task", url: OB_LINKS.share,   action: "Share on X" },
       { title: "You're all set!",           sub: "Start completing missions and earn points.",    type: "done" },
@@ -1196,7 +1315,11 @@
     function repostFail(out) {
       const r = out.reason;
       if (r === "not_found") {
-        uiAlert("We couldn't find your repost yet. Please repost the tweet, wait about 1 minute, then try again." +
+        // 서버가 알려준 '빠진 것'에 맞춰 안내 (repost / reply / 둘 다)
+        const miss = out.missing || ["repost"];
+        const what = miss.length > 1 ? "your repost and reply" : (miss[0] === "reply" ? "your reply" : "your repost");
+        const todo = miss.length > 1 ? "repost the tweet and leave a reply" : (miss[0] === "reply" ? "leave a reply on the tweet" : "repost the tweet");
+        uiAlert("We couldn't find " + what + " yet. Please " + todo + ", wait about 1 minute, then try again." +
           (typeof out.left === "number" ? " (" + out.left + " tries left today)" : ""));
         if (!(typeof out.left === "number" && out.left <= 0)) startRepostCooldown(REPOST_COOLDOWN_SEC);   // 횟수가 남았으면 잠깐 막아서 급하게 눌러 낭비하지 않게
         return;
@@ -1270,21 +1393,25 @@
 
     // ===== 6) 앱 시작점 =====
     // 앱이 열리면 이 순서대로 실행됨
+    //  ★ 2026-12-04 수정: 예전엔 미션 목록을 못 불러오면(서버 과부하 등) 중간에 멈춰서 온보딩 화면이 안 뜨고,
+    //    신규 유저가 온보딩 없이 메인으로 들어가 지갑을 등록할 수 있었음 (어드민 Onboarded < 지갑 등록자 숫자의 원인).
+    //    이제 온보딩 판단을 미션 로딩보다 먼저 하고, 중간 단계가 실패해도 다음 단계는 계속 진행함.
     async function init() {
-      await loadUser();           // ① 점수 + 출석정보 + 완료목록 불러오기
-      await processReferral();    // ① -1 초대링크로 들어왔으면 추천인 보상
-      renderCheckin();            // ② 출석 화면 그리기
-      const cbtn = document.getElementById("checkinBtn");
-      if (cbtn) cbtn.addEventListener("click", checkIn);  // ③ 출석 버튼 연결
-      await loadMissions("daily"); // ④ 기본(Daily) 미션 불러오기
-      renderMissions();           // ⑤ 미션 그리기
-      wireReg();                  // 등록 폼 버튼 연결
-      wireTabs();                 // ⑥ 탭 전환 켜기
+      await loadUser();           // ① 점수 + 출석정보 + 완료목록 + 시즌 정보 불러오기
       document.getElementById("obNext").addEventListener("click", obNext); // 온보딩 Next 버튼
-      if (!myOnboarded) startOnboarding();   // 신규 유저면 온보딩 표시, 아니면 바로 메인
+      if (userLoaded && !myOnboarded) startOnboarding();   // ② 신규(온보딩 미완료) 유저면 바로 온보딩 표시
+      if (userLoaded && myOnboarded) setTimeout(showMysteryWin, 1200);   // 미스터리박스 당첨자면 축하 팝업 (스플래시가 걷힌 뒤)
+      try { await processReferral(); } catch (e) {}       // 초대링크로 들어왔으면 추천인 기록
+      renderCheckin();            // ③ 출석 화면 그리기
+      renderSeason();             // 시즌 카드 (기간 + 추첨 진행 상황)
+      const cbtn = document.getElementById("checkinBtn");
+      if (cbtn) cbtn.addEventListener("click", checkIn);  // 출석 버튼 연결
+      wireReg();                  // 등록 폼 버튼 연결 (시즌 마감일 표시 포함)
+      wireTabs();                 // 탭 전환 켜기
+      try { await loadMissions("daily"); renderMissions(); } catch (e) { console.log("missions load fail", e); }   // ④ 기본(Daily) 미션
     }
     init().finally(hideSplash);   // 시작! (성공/실패와 상관없이 끝나면 스플래시 걷어냄)
   </script>
-<!-- build 2026-10-30b: onboarding steps = agree, xconnect, follow, repost, share, done -->
+<!-- build 2026-12-04: season 2 (season config, lucky box, raffle card, referral ?ref fallback, onboarding-first init) -->
 </body>
 </html>

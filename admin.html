@@ -93,6 +93,7 @@
         <div class="left">
           <input type="text" id="search" placeholder="Search name / X / wallet / Telegram ID" />
           <label><input type="checkbox" id="walletOnly" /> Wallet registered only</label>
+          <label><input type="checkbox" id="raffleOnly" /> Raffle eligible only</label>
           <div style="color:var(--muted);font-size:13px" id="count"></div>
         </div>
         <div>
@@ -125,6 +126,9 @@
     let VIEW = [];    // 지금 필터·검색이 적용된 전체 결과 (CSV 는 이걸 그대로 내보냄)
     let SHOWN = SHOW_STEP;   // 지금 표에 그려진 줄 수
     let PW = "";      // 로그인에 쓴 비밀번호 (유저별 내역 조회에 다시 사용, 이 탭 메모리에만 있음)
+    let RAFFLE_MIN = 500;   // 추첨 자격 기준 점수 (서버가 DB 표 app_config 의 raffle_min_points 를 보내주면 그 값으로 바뀜)
+    // 추첨 자격: 지갑 등록 + 기준 점수 이상 + 온보딩 완료
+    function raffleOk(u) { return !!u.wallet && !!u.onboarded && (u.points || 0) >= RAFFLE_MIN; }
 
     function callAdmin(body) {
       return fetch(FUNCTION_URL, {
@@ -139,6 +143,7 @@
       const out = await callAdmin({ action: "admin_leaderboard", force: !!force });
       if (!out.ok) return out;
       USERS = out.users || [];
+      if (out.season && out.season.raffle_min) RAFFLE_MIN = out.season.raffle_min;
       // ★ 순위: 서버가 '포인트 높은 순 → 먼저 가입한 순 → 텔레그램 ID 작은 순'으로 이미 정렬해서 줌
       //   rank = 전체 순위, wrank = 지갑을 등록한 유저들 사이의 순위 (에어드랍 지급 대상 순위)
       let w = 0;
@@ -177,9 +182,10 @@
       const withWallet = USERS.filter(function (u) { return u.wallet; }).length;
       const totalPoints = USERS.reduce(function (s, u) { return s + (u.points || 0); }, 0);
       const onboarded = USERS.filter(function (u) { return u.onboarded; }).length;
+      const raffle = USERS.filter(raffleOk).length;
       document.getElementById("stats").innerHTML =
         stat(total, "Total Users") + stat(onboarded, "Onboarded") +
-        stat(withWallet, "Wallets Registered") + stat(totalPoints, "Total Points");
+        stat(withWallet, "Wallets Registered") + stat(raffle, "Raffle Eligible (" + RAFFLE_MIN + "+ pts)") + stat(totalPoints, "Total Points");
       render();
     }
 
@@ -188,8 +194,10 @@
       if (!keep) SHOWN = SHOW_STEP;
       const q = document.getElementById("search").value.trim().toLowerCase();
       const only = document.getElementById("walletOnly").checked;
+      const rOnly = document.getElementById("raffleOnly").checked;   // 추첨 대상만 (CSV 로 받아서 추첨에 사용)
       VIEW = USERS.filter(function (u) {
         if (only && !u.wallet) return false;
+        if (rOnly && !raffleOk(u)) return false;
         return !q || u._s.indexOf(q) !== -1;
       });
       const shown = Math.min(SHOWN, VIEW.length);
@@ -251,11 +259,11 @@
     // CSV 내보내기 — 지금 필터·검색이 적용된 '전체 결과' 그대로 (표에 그려진 200줄이 아니라 전부). 에어드랍 대상 뽑기용 (rank=전체 순위, wallet_rank=지갑 등록자 중 순위)
     function csvCell(v) { return JSON.stringify(v == null ? "" : String(v)); }
     function downloadCsv() {
-      const head = "rank,wallet_rank,name,points,referrals,x_handle,repost_status,wallet,registered,joined,telegram_id\n";
+      const head = "rank,wallet_rank,name,points,referrals,x_handle,repost_status,wallet,registered,joined,telegram_id,raffle_eligible\n";
       const body = VIEW.map(function (u) {
         return [u.rank, u.wrank, csvCell(u.name), u.points || 0, u.referrals || 0,
           csvCell(u.x_handle), u.x_repost_status || "", u.wallet || "", (u.registered_at ? u.registered_at.slice(0, 10) : ""),
-          (u.created_at ? u.created_at.slice(0, 10) : ""), u.telegram_id].join(",");
+          (u.created_at ? u.created_at.slice(0, 10) : ""), u.telegram_id, raffleOk(u) ? "Y" : ""].join(",");
       }).join("\n");
       // 맨 앞 ﻿ = 엑셀에서 한글이 안 깨지게 하는 표시(BOM)
       const blob = new Blob(["﻿" + head + body], { type: "text/csv;charset=utf-8" });
@@ -276,6 +284,7 @@
     document.getElementById("csvBtn").addEventListener("click", downloadCsv);
     document.getElementById("refreshBtn").addEventListener("click", refresh);
     document.getElementById("walletOnly").addEventListener("change", function () { render(); });
+    document.getElementById("raffleOnly").addEventListener("change", function () { render(); });
     document.getElementById("moreBtn").addEventListener("click", function () { SHOWN += SHOW_STEP; render(true); });
   </script>
 </body>

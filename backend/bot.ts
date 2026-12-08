@@ -24,12 +24,19 @@ Deno.serve(async (req) => {
   // /start 명령에 답장
   if (msg && text.startsWith("/start")) {
     const chatId = msg.chat.id;
-    const appUrl = "https://henrykim96.github.io/xphere-mini-app/"; // 미니앱 주소 (GitHub Pages)
+    let appUrl = "https://henrykim96.github.io/xphere-mini-app/"; // 미니앱 주소 (GitHub Pages)
+    // ★ 초대 보강 (2026-12-04): 초대 링크가 봇 대화로 열린 경우(/start ref_123) 추천인 번호를 미니앱 주소 뒤에 붙여 넘김
+    //   → 미니앱(index.html)이 주소의 ?ref= 를 읽어 초대를 기록. (텔레그램 Main Mini App 설정이 꺼져 있어도 초대가 기록되게)
+    const payload = text.split(" ")[1] || "";              // "/start ref_123" 의 "ref_123" 부분
+    const m = payload.match(/^ref_(\d{1,20})$/);           // 숫자만 허용 (이상한 값은 무시)
+    if (m) appUrl += "?ref=" + m[1];
 
+    // 환영 문구 (2026-12-07 시즌2용으로 교체)
     const welcome =
-      "Welcome to Xphere Community! 🚀\n\n" +
-      "Earn points by completing missions, checking in daily, and inviting friends. " +
-      "Rewards await when the Xphere airdrop launches.\n\n" +
+      "Welcome to the XPHERE Mini App! 🚀\n\n" +
+      "Season 2: check in daily for a 🎁 Lucky Box, complete missions and invite friends to earn points.\n\n" +
+      "💰 200,000 XP in rewards\n" +
+      "🏆 Top 100 ranking + 🎲 raffle for everyone with 500+ points\n\n" +
       "Tap Play to get started.";
 
     const keyboard = {
